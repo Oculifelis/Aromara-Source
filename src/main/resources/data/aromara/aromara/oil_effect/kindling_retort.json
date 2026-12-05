@@ -1,0 +1,13 @@
+{
+  "target": "aromara:imbuable/armor",
+  "trigger": "fire_damage",
+  "per_piece": true,
+  "actions": [
+    {
+      "type": "ignite",
+      "entities": "hostile",
+      "radius": "kindling_retort.radius",
+      "seconds": "kindling_retort.seconds_per_piece"
+    }
+  ]
+}

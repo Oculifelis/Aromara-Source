@@ -22,6 +22,8 @@ import com.leclowndu93150.thaumaturge.api.essentia.EssentiaCapabilities;
 import com.mojang.serialization.Codec;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import net.minecraft.resources.Identifier;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -46,7 +48,6 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
-import net.neoforged.neoforge.transfer.item.VanillaContainerWrapper;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
@@ -74,12 +75,18 @@ public final class ARRegistry {
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<BriefData>> BRIEF = COMPONENTS.registerComponentType("brief",
             b -> b.persistent(BriefData.CODEC).networkSynchronized(BriefData.STREAM_CODEC));
 
-    /** Which ritual offerings a portal creature has swallowed (see research/PortalRituals). */
+    /** Legacy attachments retained to read offerings saved before 0.7.1. */
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<List<Item>>> PORTAL_OFFERINGS = ATTACHMENTS.register("portal_offerings",
             () -> AttachmentType.<List<Item>>builder(() -> List.of()).serialize(BuiltInRegistries.ITEM.byNameCodec().listOf().fieldOf("items")).build());
     /** Set on an item a player who knows a ritual's research threw, so only those count as offerings. */
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<Boolean>> SCHOLAR_TOSS = ATTACHMENTS.register("scholar_toss",
             () -> AttachmentType.builder(() -> false).serialize(Codec.BOOL.fieldOf("tossed")).build());
+
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<List<Identifier>>> ELIGIBLE_RITUALS = ATTACHMENTS.register("eligible_rituals",
+            () -> AttachmentType.<List<Identifier>>builder(() -> List.of()).serialize(Identifier.CODEC.listOf().fieldOf("rituals")).build());
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<Map<Identifier, List<Item>>>> RITUAL_PROGRESS = ATTACHMENTS.register("ritual_progress",
+            () -> AttachmentType.<Map<Identifier, List<Item>>>builder(() -> Map.of())
+                    .serialize(Codec.unboundedMap(Identifier.CODEC, BuiltInRegistries.ITEM.byNameCodec().listOf()).fieldOf("rituals")).build());
 
     /** Gear that oils with an armour effect may go on, and gear for tool effects (filled from vanilla enchantable tags). */
     public static final TagKey<Item> IMBUABLE_ARMOR = TagKey.create(Registries.ITEM, Aromara.id("imbuable/armor"));
@@ -166,7 +173,7 @@ public final class ARRegistry {
     private static void registerCapabilities(RegisterCapabilitiesEvent event) {
         event.registerBlockEntity(EssentiaCapabilities.TRANSPORT, CANDLE_VAT_BE.get(), (be, side) -> side == null || side == net.minecraft.core.Direction.DOWN ? be.sink() : null);
         // The Brazier Cart's coal slot: hoppers and cart loaders fill it (the cart refuses to give coal back).
-        event.registerEntity(Capabilities.Item.ENTITY, BRAZIER_CART_TYPE.get(), (cart, ctx) -> VanillaContainerWrapper.of(cart));
-        event.registerEntity(Capabilities.Item.ENTITY_AUTOMATION, BRAZIER_CART_TYPE.get(), (cart, side) -> VanillaContainerWrapper.of(cart));
+        event.registerEntity(Capabilities.Item.ENTITY, BRAZIER_CART_TYPE.get(), (cart, ctx) -> cart.fuelInput());
+        event.registerEntity(Capabilities.Item.ENTITY_AUTOMATION, BRAZIER_CART_TYPE.get(), (cart, side) -> cart.fuelInput());
     }
 }

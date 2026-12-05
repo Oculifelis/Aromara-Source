@@ -1,6 +1,7 @@
 package com.aromara.block;
 
 import com.aromara.ARRegistry;
+import com.aromara.research.ScrivenerEvents;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -83,6 +84,12 @@ public class ServoscrivenerBlock extends BaseEntityBlock {
     @Override
     protected InteractionResult useItemOn(ItemStack held, BlockState state, Level level, BlockPos pos, Player player,
                                           InteractionHand hand, BlockHitResult hit) {
+        if (held.is(ARRegistry.PARCHMENT.get())) {
+            if (!level.isClientSide()) {
+                ScrivenerEvents.replaceBrief(player, held);
+            }
+            return InteractionResult.SUCCESS;
+        }
         if (!held.is(ARRegistry.RESEARCH_BRIEF.get()) || !(level.getBlockEntity(pos) instanceof ServoscrivenerBlockEntity be)) {
             return InteractionResult.TRY_WITH_EMPTY_HAND;
         }

@@ -1,13 +1,19 @@
 package com.aromara.scent;
 
 import com.aromara.ARRegistry;
-import com.aromara.data.AromaraTuning;
 import com.aromara.item.OilData;
 import com.aromara.item.RedolentBundleItem;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Enemy;
@@ -18,7 +24,7 @@ import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerDestroyItemEvent;
 
-/** What oiled gear does: Cinderpearl and Vishroom on armour, Shimmerleaf on tools. */
+/** Runs the oil effects data: worn armour on damage taken, held tools on a hit or when they would break. */
 public final class OilEvents {
     private OilEvents() {
     }
@@ -29,48 +35,149 @@ public final class OilEvents {
         bus.addListener(OilEvents::onTooltip);
     }
 
+    private static boolean triggered(String trigger, DamageSource source) {
+        return switch (trigger) {
+            case "mob_hit" -> source.getEntity() instanceof LivingEntity;
+            case "fire_damage" -> source.is(DamageTypeTags.IS_FIRE);
+            case "fall_damage" -> source.is(DamageTypeTags.IS_FALL);
+            case "any_damage" -> true;
+            default -> false;
+        };
+    }
+
     private static void onIncomingDamage(LivingIncomingDamageEvent event) {
-        if (!(event.getEntity() instanceof Player player) || player.level().isClientSide()) {
+        LivingEntity victim = event.getEntity();
+        if (victim.level().isClientSide()) {
             return;
         }
-        // Vishroom: the attacker's aim wanders; each oiled piece is a chance to miss entirely.
-        if (event.getSource().getEntity() instanceof LivingEntity) {
-            int veil = OilEffects.armourPieces(player, OilEffects.VAPOR_VEIL);
-            if (veil > 0 && player.getRandom().nextDouble() < AromaraTuning.get("vapor_veil.chance_per_piece") * veil) {
-                event.setCanceled(true);
-                return;
+        DamageSource source = event.getSource();
+        // Worn armour, when the wearer is a player. Effects that cancel the hit go first, as the shipped ones always did.
+        if (victim instanceof Player player) {
+            Map<Identifier, Integer> worn = OilEffects.wornPieces(player);
+            List<Identifier> order = new ArrayList<>();
+            for (Identifier id : worn.keySet()) {
+                OilEffects.Def d = OilEffects.get(id);
+                if (d != null && d.hasAction("cancel_damage")) {
+                    order.add(id);
+                }
+            }
+            for (Identifier id : worn.keySet()) {
+                if (!order.contains(id)) {
+                    order.add(id);
+                }
+            }
+            for (Identifier id : order) {
+                OilEffects.Def d = OilEffects.get(id);
+                if (d == null || !triggered(d.trigger(), source)) {
+                    continue;
+                }
+                int pieces = worn.get(id);
+                if (!roll(d, pieces, player)) {
+                    continue;
+                }
+                for (Action a : d.actions()) {
+                    if (a.type().equals("cancel_damage")) {
+                        event.setCanceled(true);
+                    } else {
+                        run(a, d, pieces, player, source.getEntity() instanceof LivingEntity l ? l : null, player);
+                    }
+                }
+                if (event.isCanceled()) {
+                    return;
+                }
             }
         }
-        // Cinderpearl: catching fire lets the armour's pent-up anger out on every hostile nearby.
-        if (event.getSource().is(DamageTypeTags.IS_FIRE)) {
-            int pieces = OilEffects.armourPieces(player, OilEffects.KINDLING_RETORT);
-            if (pieces > 0) {
-                float seconds = (float) (AromaraTuning.get("kindling_retort.seconds_per_piece") * pieces);
-                double r = AromaraTuning.get("kindling_retort.radius");
-                for (Mob mob : player.level().getEntitiesOfClass(Mob.class, player.getBoundingBox().inflate(r), m -> m instanceof Enemy)) {
-                    mob.igniteForSeconds(seconds);
+        // Held tool, when a player lands the hit.
+        if (source.getEntity() instanceof Player attacker) {
+            ItemStack held = attacker.getMainHandItem();
+            Identifier id = OilEffects.effectOf(held);
+            OilEffects.Def d = id == null ? null : OilEffects.get(id);
+            if (d != null && d.trigger().equals("tool_hit") && held.is(d.target()) && roll(d, 1, attacker)) {
+                for (Action a : d.actions()) {
+                    run(a, d, 1, attacker, victim, attacker);
                 }
             }
         }
     }
 
-    /** Shimmerleaf: a tool about to break keeps its last point of durability and feeds on its wielder instead. */
+    private static boolean roll(OilEffects.Def d, int pieces, LivingEntity owner) {
+        double chance = Action.num(d.chance(), 1) * (d.perPiece() ? pieces : 1);
+        return chance >= 1 || owner.getRandom().nextDouble() < chance;
+    }
+
+    /** Actions that need a wearer: set things alight or put an effect on someone near the fight. */
+    private static void run(Action a, OilEffects.Def d, int pieces, Player owner, LivingEntity other, LivingEntity self) {
+        double scale = d.perPiece() ? pieces : 1;
+        switch (a.type()) {
+            case "ignite" -> {
+                float seconds = (float) (Action.num(a.seconds(), 0) * scale);
+                for (LivingEntity e : targets(a.entities().orElse("hostile"), a, owner, other)) {
+                    e.igniteForSeconds(seconds);
+                }
+            }
+            case "apply_effect" -> {
+                if (a.effect().isEmpty()) {
+                    return;
+                }
+                int ticks = (int) (Action.num(a.seconds(), 5) * scale * 20);
+                int amp = (int) Action.num(a.amplifier(), 0);
+                BuiltInRegistries.MOB_EFFECT.get(a.effect().get()).ifPresent(holder -> {
+                    for (LivingEntity e : targets(a.entities().orElse("self"), a, owner, other)) {
+                        e.addEffect(new MobEffectInstance(holder, ticks, amp, true, true));
+                    }
+                });
+            }
+            default -> {
+            }
+        }
+    }
+
+    private static List<LivingEntity> targets(String selector, Action a, Player owner, LivingEntity other) {
+        List<LivingEntity> out = new ArrayList<>();
+        switch (selector) {
+            case "self" -> out.add(owner);
+            case "attacker", "target" -> {
+                if (other != null && other != owner) {
+                    out.add(other);
+                }
+            }
+            case "hostile" -> {
+                double r = Action.num(a.radius(), 10);
+                out.addAll(owner.level().getEntitiesOfClass(Mob.class, owner.getBoundingBox().inflate(r), m -> m instanceof Enemy));
+            }
+            default -> {
+            }
+        }
+        return out;
+    }
+
+    /** A tool about to break can keep its last point of durability and take the cost from its wielder. */
     private static void onToolBreak(PlayerDestroyItemEvent event) {
         Player player = event.getEntity();
         ItemStack broken = event.getOriginal();
         InteractionHand hand = event.getHand();
-        if (hand == null || player.level().isClientSide() || broken.isEmpty() || !broken.is(ARRegistry.IMBUABLE_TOOL)
-                || !OilEffects.MERCURIAL_EDGE.equals(OilEffects.effectOf(broken))) {
+        if (hand == null || player.level().isClientSide() || broken.isEmpty()) {
             return;
         }
-        int cost = AromaraTuning.getInt("mercurial_edge.food_cost");
-        if (player.getFoodData().getFoodLevel() < Math.max(1, cost)) {
+        Identifier id = OilEffects.effectOf(broken);
+        OilEffects.Def d = id == null ? null : OilEffects.get(id);
+        if (d == null || !d.trigger().equals("tool_break") || !broken.is(d.target()) || !roll(d, 1, player)) {
             return;
         }
-        player.getFoodData().setFoodLevel(player.getFoodData().getFoodLevel() - cost);
-        ItemStack restored = broken.copyWithCount(1);
-        restored.setDamageValue(restored.getMaxDamage() - 1);
-        player.setItemInHand(hand, restored);
+        for (Action a : d.actions()) {
+            if (!a.type().equals("save_tool")) {
+                continue;
+            }
+            long cost = Math.max(0L, Math.round(Action.num(a.amount(), 0)));
+            if (player.getFoodData().getFoodLevel() < cost) {
+                return;
+            }
+            player.getFoodData().setFoodLevel(player.getFoodData().getFoodLevel() - (int) cost);
+            ItemStack restored = broken.copyWithCount(1);
+            restored.setDamageValue(restored.getMaxDamage() - 1);
+            player.setItemInHand(hand, restored);
+            return;
+        }
     }
 
     private static void onTooltip(ItemTooltipEvent event) {

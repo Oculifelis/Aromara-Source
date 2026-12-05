@@ -6,6 +6,11 @@ import com.aromara.data.AromaraTuning;
 import com.aromara.scent.BrazierBrews;
 import com.aromara.scent.BrazierCore;
 import com.aromara.util.Casters;
+import net.neoforged.neoforge.transfer.DelegatingResourceHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.VanillaContainerWrapper;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import java.util.Optional;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
@@ -37,6 +42,22 @@ import net.minecraft.world.phys.Vec3;
  */
 public class BrazierCart extends AbstractMinecart implements Container {
     private final BrazierCore core = new BrazierCore(this::changed);
+
+    private final ResourceHandler<ItemResource> fuelInput = new DelegatingResourceHandler<>(VanillaContainerWrapper.of(this)) {
+        @Override
+        public int extract(int slot, ItemResource resource, int amount, TransactionContext transaction) {
+            return 0;
+        }
+
+        @Override
+        public int extract(ItemResource resource, int amount, TransactionContext transaction) {
+            return 0;
+        }
+    };
+
+    public ResourceHandler<ItemResource> fuelInput() {
+        return fuelInput;
+    }
 
     public BrazierCart(EntityType<? extends BrazierCart> type, Level level) {
         super(type, level);

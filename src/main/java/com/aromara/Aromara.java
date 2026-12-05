@@ -31,6 +31,8 @@ public final class Aromara {
         AromaraDataSync.register(modBus);
         NeoForge.EVENT_BUS.addListener((AddServerReloadListenersEvent e) -> {
             e.addListener(id("tuning"), new AromaraTuning.Listener());
+            e.addListener(id("brazier_effects"), new com.aromara.scent.BrazierEffects.Listener());
+            e.addListener(id("oil_effects"), new com.aromara.scent.OilEffects.Listener());
             e.addListener(id("scents"), new Scents.Listener());
             e.addListener(id("riddles"), new Riddles.Listener());
             e.addListener(id("portal_rituals"), new PortalRituals.Listener());

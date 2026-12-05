@@ -1,0 +1,2 @@
+- Fixed the Servo Scrivener's brain floating above the block
+- Changed the Candle Vat to look like a Thaumaturge crucible

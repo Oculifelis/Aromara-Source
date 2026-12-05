@@ -1,0 +1,10 @@
+{
+  "actions": [
+    {
+      "type": "apply_effect",
+      "entities": "players",
+      "effect": "minecraft:slow_falling",
+      "seconds": 12
+    }
+  ]
+}

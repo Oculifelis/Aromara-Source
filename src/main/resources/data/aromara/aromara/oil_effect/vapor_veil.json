@@ -1,0 +1,11 @@
+{
+  "target": "aromara:imbuable/armor",
+  "trigger": "mob_hit",
+  "per_piece": true,
+  "chance": "vapor_veil.chance_per_piece",
+  "actions": [
+    {
+      "type": "cancel_damage"
+    }
+  ]
+}

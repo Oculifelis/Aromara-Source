@@ -60,6 +60,25 @@
           "type": "minecraft:model",
           "model": "aromara:item/redolent_bundle_vishroom"
         }
+      },
+      {
+        "when": {
+          "scent": "aromara:ethereal_bloom",
+          "dried": true
+        },
+        "model": {
+          "type": "minecraft:model",
+          "model": "aromara:item/redolent_bundle_ethereal_bloom_dried"
+        }
+      },
+      {
+        "when": {
+          "scent": "aromara:ethereal_bloom"
+        },
+        "model": {
+          "type": "minecraft:model",
+          "model": "aromara:item/redolent_bundle_ethereal_bloom"
+        }
       }
     ],
     "fallback": {

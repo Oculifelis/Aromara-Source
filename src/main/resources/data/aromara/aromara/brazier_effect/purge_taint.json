@@ -1,0 +1,24 @@
+{
+  "actions": [
+    {
+      "type": "drain_flux",
+      "amount": "purge_taint.flux_drained"
+    },
+    {
+      "type": "clean_pressure",
+      "amount": "purge_taint.pressure_cleaned"
+    },
+    {
+      "type": "ignite",
+      "entities": "tainted",
+      "seconds": "purge_taint.burn_seconds"
+    },
+    {
+      "type": "place_block",
+      "block": "thaumaturge:flux_goo",
+      "rain": true,
+      "chance": "purge_taint.goo_chance",
+      "tries": "purge_taint.goo_tries"
+    }
+  ]
+}

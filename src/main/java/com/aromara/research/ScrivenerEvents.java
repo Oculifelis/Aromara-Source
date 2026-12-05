@@ -1,6 +1,9 @@
 package com.aromara.research;
 
+import com.aromara.ARRegistry;
 import com.aromara.block.ServoscrivenerBlockEntity;
+import com.aromara.item.BriefData;
+import com.leclowndu93150.thaumaturge.api.capability.KnowledgeAccess;
 import com.aromara.data.AromaraTuning;
 import com.aromara.item.ResearchBriefItem;
 import com.leclowndu93150.thaumaturge.api.aspect.Aspects;
@@ -10,6 +13,7 @@ import com.leclowndu93150.thaumaturge.content.essentia.jar.AbstractBlockEntityJa
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
+import net.minecraft.network.chat.Component;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -53,6 +57,37 @@ public final class ScrivenerEvents {
                 }
             }
         }
+    }
+
+    /** Exchange one parchment for an open brief while its follow-up research is pending. */
+    public static void replaceBrief(Player player, ItemStack parchment) {
+        var knowledge = KnowledgeAccess.of(player);
+        for (var entry : Riddles.all().entrySet().stream().sorted(Map.Entry.comparingByKey()).toList()) {
+            var research = entry.getKey();
+            if (!knowledge.isResearchComplete(entry.getValue().hypothesis()) || knowledge.isResearchComplete(research)
+                    || knowledge.researchStage(research) > 0 || carriesBrief(player, research)) {
+                continue;
+            }
+            if (!player.getAbilities().instabuild) {
+                parchment.shrink(1);
+            }
+            ItemStack brief = ResearchBriefItem.create(research, false);
+            if (!player.addItem(brief)) {
+                player.drop(brief, false);
+            }
+            return;
+        }
+        player.sendOverlayMessage(Component.translatable("message.aromara.scrivener.no_replacement"));
+    }
+
+    private static boolean carriesBrief(Player player, Identifier research) {
+        for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
+            BriefData brief = player.getInventory().getItem(slot).get(ARRegistry.BRIEF.get());
+            if (brief != null && research.equals(brief.research())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {

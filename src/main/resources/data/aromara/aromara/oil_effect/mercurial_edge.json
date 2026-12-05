@@ -1,0 +1,10 @@
+{
+  "target": "aromara:imbuable/tool",
+  "trigger": "tool_break",
+  "actions": [
+    {
+      "type": "save_tool",
+      "amount": "mercurial_edge.food_cost"
+    }
+  ]
+}
