@@ -1,0 +1,11 @@
+{
+  "target": "aromara:imbuable/armor",
+  "trigger": "fall_damage",
+  "per_piece": true,
+  "chance": 0.15,
+  "actions": [
+    {
+      "type": "cancel_damage"
+    }
+  ]
+}

@@ -26,7 +26,6 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 
@@ -75,7 +74,7 @@ public final class AromaraJeiPlugin implements IModPlugin {
         registration.addRecipes(PRESSING, scents);
         registration.addRecipes(CANDLE_VAT, scents);
         registration.addRecipes(BRAZIER, scents);
-        registration.addRecipes(PORTAL_RITUAL, PortalRituals.all());
+        registration.addRecipes(PORTAL_RITUAL, List.copyOf(PortalRituals.all().values()));
         for (String name : INFO) {
             BuiltInRegistries.ITEM.getOptional(Aromara.id(name)).ifPresent(item ->
                     registration.addIngredientInfo(item, Component.translatable("jei.aromara.info." + name)));
@@ -154,7 +153,7 @@ public final class AromaraJeiPlugin implements IModPlugin {
         @Override
         public void setRecipe(IRecipeLayoutBuilder builder, Scent recipe, IFocusGroup focuses) {
             builder.addInputSlot(4, 4).setStandardSlotBackground().addItemStack(bundle(recipe.id(), true));
-            builder.addInputSlot(24, 4).setStandardSlotBackground().addItemStacks(tag(ItemTags.COALS));
+            builder.addInputSlot(24, 4).setStandardSlotBackground().addItemStacks(tag(ARRegistry.BRAZIER_FUEL));
         }
 
         @Override

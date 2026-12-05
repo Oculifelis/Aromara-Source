@@ -1,6 +1,7 @@
 package com.aromara.block;
 
 import com.aromara.ARRegistry;
+import com.aromara.research.ScrivenerEvents;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -15,6 +16,7 @@ import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
+import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.Mirror;
@@ -44,6 +46,11 @@ public class ServoscrivenerBlock extends BaseEntityBlock {
     public ServoscrivenerBlock(Properties properties) {
         super(properties);
         registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(HAS_PAPER, false));
+    }
+
+    @Override
+    protected RenderShape getRenderShape(BlockState state) {
+        return RenderShape.MODEL;
     }
 
     @Override
@@ -84,6 +91,12 @@ public class ServoscrivenerBlock extends BaseEntityBlock {
     @Override
     protected ItemInteractionResult useItemOn(ItemStack held, BlockState state, Level level, BlockPos pos, Player player,
                                           InteractionHand hand, BlockHitResult hit) {
+        if (held.is(ARRegistry.PARCHMENT.get())) {
+            if (!level.isClientSide()) {
+                ScrivenerEvents.replaceBrief(player, held);
+            }
+            return ItemInteractionResult.SUCCESS;
+        }
         if (!held.is(ARRegistry.RESEARCH_BRIEF.get()) || !(level.getBlockEntity(pos) instanceof ServoscrivenerBlockEntity be)) {
             return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         }

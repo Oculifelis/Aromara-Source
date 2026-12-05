@@ -1,0 +1,14 @@
+{
+  "actions": [
+    {
+      "type": "confuse",
+      "pairs": "confusion.pairs"
+    },
+    {
+      "type": "warp",
+      "amount": "confusion.warp_amount",
+      "chance": "confusion.warp_chance",
+      "warp_type": "confusion.warp_type"
+    }
+  ]
+}

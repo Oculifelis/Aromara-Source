@@ -1,0 +1,9 @@
+{
+  "actions": [
+    {
+      "type": "feed",
+      "amount": "alchemical_metabolism.food",
+      "cost": "alchemical_metabolism.vis_drained"
+    }
+  ]
+}

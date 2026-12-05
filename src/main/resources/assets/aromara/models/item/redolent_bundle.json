@@ -39,6 +39,18 @@
         "aromara:bundle": 0.55
       },
       "model": "aromara:item/redolent_bundle_vishroom_dried"
+    },
+    {
+      "predicate": {
+        "aromara:bundle": 0.7
+      },
+      "model": "aromara:item/redolent_bundle_ethereal_bloom"
+    },
+    {
+      "predicate": {
+        "aromara:bundle": 0.75
+      },
+      "model": "aromara:item/redolent_bundle_ethereal_bloom_dried"
     }
   ]
 }

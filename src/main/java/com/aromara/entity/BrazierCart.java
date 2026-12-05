@@ -6,6 +6,8 @@ import com.aromara.data.AromaraTuning;
 import com.aromara.scent.BrazierBrews;
 import com.aromara.scent.BrazierCore;
 import com.aromara.util.Casters;
+import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.wrapper.InvWrapper;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -36,6 +38,17 @@ import com.aromara.util.ValueOutput;
  */
 public class BrazierCart extends AbstractMinecart implements Container {
     private final BrazierCore core = new BrazierCore(this::changed);
+
+    private final IItemHandler fuelInput = new InvWrapper(this) {
+        @Override
+        public ItemStack extractItem(int slot, int amount, boolean simulate) {
+            return ItemStack.EMPTY;
+        }
+    };
+
+    public IItemHandler fuelInput() {
+        return fuelInput;
+    }
 
     public BrazierCart(EntityType<? extends BrazierCart> type, Level level) {
         super(type, level);

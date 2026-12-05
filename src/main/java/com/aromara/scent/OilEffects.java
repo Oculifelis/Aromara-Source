@@ -4,31 +4,65 @@ import com.aromara.ARRegistry;
 import com.aromara.Aromara;
 import com.aromara.data.Scents;
 import com.aromara.item.OilData;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.tags.TagKey;
+import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
-/** The oil effect types a scent can name, and which gear tag each one goes on. Behaviour is in {@link OilEvents}. */
+/**
+ * The oil effects a scent can name. {@code data/<ns>/aromara/oil_effect/<name>.json} gives the gear tag the oil goes
+ * on, the trigger, whether the chance and durations grow with each worn piece, and a list of actions. Triggers:
+ * mob_hit, fire_damage, fall_damage, any_damage (worn armour), tool_hit, tool_break (held tool). Behaviour is in
+ * {@link OilEvents}. The effects are sent to clients so recipes can check the gear tag.
+ */
 public final class OilEffects {
-    public static final ResourceLocation KINDLING_RETORT = Aromara.id("kindling_retort");
-    public static final ResourceLocation MERCURIAL_EDGE = Aromara.id("mercurial_edge");
-    public static final ResourceLocation VAPOR_VEIL = Aromara.id("vapor_veil");
+    public record Def(TagKey<Item> target, String trigger, boolean perPiece, Optional<Action.Val> chance, List<Action> actions) {
+        public static final Codec<Def> CODEC = RecordCodecBuilder.create(i -> i.group(
+                TagKey.codec(Registries.ITEM).fieldOf("target").forGetter(Def::target),
+                Codec.STRING.fieldOf("trigger").forGetter(Def::trigger),
+                Codec.BOOL.optionalFieldOf("per_piece", false).forGetter(Def::perPiece),
+                Action.Val.CODEC.optionalFieldOf("chance").forGetter(Def::chance),
+                Action.CODEC.listOf().fieldOf("actions").forGetter(Def::actions)
+        ).apply(i, Def::new));
 
-    private static final Map<ResourceLocation, TagKey<Item>> TARGETS = Map.of(
-            KINDLING_RETORT, ARRegistry.IMBUABLE_ARMOR,
-            MERCURIAL_EDGE, ARRegistry.IMBUABLE_TOOL,
-            VAPOR_VEIL, ARRegistry.IMBUABLE_ARMOR);
+        public boolean hasAction(String type) {
+            return actions.stream().anyMatch(a -> a.type().equals(type));
+        }
+    }
+
+    private static volatile Map<ResourceLocation, Def> effects = Map.of();
 
     private OilEffects() {
     }
 
+    public static Map<ResourceLocation, Def> all() {
+        return effects;
+    }
+
+    /** Client side: the server's effects, from the data sync. */
+    public static void set(Map<ResourceLocation, Def> next) {
+        effects = Map.copyOf(next);
+    }
+
+    public static @Nullable Def get(ResourceLocation effect) {
+        return effects.get(effect);
+    }
+
     public static @Nullable TagKey<Item> target(ResourceLocation effect) {
-        return TARGETS.get(effect);
+        Def def = effects.get(effect);
+        return def == null ? null : def.target();
     }
 
     /** The oil effect on a stack, or null for none, rancid oil or an unknown scent. */
@@ -41,14 +75,29 @@ public final class OilEffects {
         return def == null ? null : def.oilEffect();
     }
 
-    /** How many worn armour pieces carry {@code effect}. */
-    public static int armourPieces(LivingEntity entity, ResourceLocation effect) {
-        int count = 0;
+    /** How many worn armour pieces carry each oil effect. */
+    public static Map<ResourceLocation, Integer> wornPieces(LivingEntity entity) {
+        Map<ResourceLocation, Integer> counts = new LinkedHashMap<>();
         for (EquipmentSlot slot : EquipmentSlot.values()) {
-            if (slot.getType() == EquipmentSlot.Type.HUMANOID_ARMOR && effect.equals(effectOf(entity.getItemBySlot(slot)))) {
-                count++;
+            if (slot.getType() == EquipmentSlot.Type.HUMANOID_ARMOR) {
+                ResourceLocation e = effectOf(entity.getItemBySlot(slot));
+                if (e != null) {
+                    counts.merge(e, 1, Integer::sum);
+                }
             }
         }
-        return count;
+        return counts;
+    }
+
+    public static final class Listener extends com.aromara.util.CodecJsonListener<Def> {
+        public Listener() {
+            super(Def.CODEC, "aromara/oil_effect");
+        }
+
+        @Override
+        protected void applyDecoded(Map<ResourceLocation, Def> files, ResourceManager rm, ProfilerFiller profiler) {
+            effects = Map.copyOf(new LinkedHashMap<>(files));
+            Aromara.LOG.info("Aromara oil effects: {}", effects.keySet());
+        }
     }
 }

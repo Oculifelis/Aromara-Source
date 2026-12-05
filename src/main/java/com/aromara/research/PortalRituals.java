@@ -8,6 +8,9 @@ import com.leclowndu93150.thaumaturge.api.capability.ResearchStatus;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.TreeMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.core.particles.ParticleTypes;
@@ -32,9 +35,9 @@ import net.neoforged.neoforge.event.tick.EntityTickEvent;
 /**
  * Portal rituals ({@code data/<ns>/aromara/portal_ritual/<name>.json}): a player who knows {@code research} throws
  * each of the {@code offerings} into a {@code portal} creature; the portal remembers every offering it swallowed
- * (the {@code aromara:portal_offerings} attachment), crackles once it has them all, and drops {@code drop} when it
+ * (the {@code aromara:ritual_progress} attachment), crackles once it has them all, and drops {@code drop} when it
  * dies. Aromara ships one: brain, scribing tools and an ender pearl into a lesser cultist portal for the
- * Servoscrivener. Only items the right player threw count (the {@code aromara:scholar_toss} attachment).
+ * Servoscrivener. Only items the right player threw count (the {@code aromara:eligible_rituals} attachment).
  */
 public final class PortalRituals {
     public record Ritual(EntityType<?> portal, ResourceLocation research, List<Item> offerings, Item drop) {
@@ -45,23 +48,24 @@ public final class PortalRituals {
                 BuiltInRegistries.ITEM.byNameCodec().fieldOf("drop").forGetter(Ritual::drop)
         ).apply(i, Ritual::new));
 
-        boolean completeOn(Entity portal) {
-            return portal.getType() == this.portal && portal.getData(ARRegistry.PORTAL_OFFERINGS.get()).containsAll(offerings);
+        boolean completeOn(Entity entity, ResourceLocation id) {
+            List<Item> paid = entity.getData(ARRegistry.RITUAL_PROGRESS.get()).get(id);
+            return entity.getType() == portal && paid != null && paid.containsAll(offerings);
         }
     }
 
-    private static volatile List<Ritual> rituals = List.of();
+    private static volatile Map<ResourceLocation, Ritual> rituals = Map.of();
 
     private PortalRituals() {
     }
 
-    public static List<Ritual> all() {
+    public static Map<ResourceLocation, Ritual> all() {
         return rituals;
     }
 
     /** Client side: the server's rituals, for JEI (see {@code AromaraDataSync}). */
-    public static void set(List<Ritual> next) {
-        rituals = List.copyOf(next);
+    public static void set(Map<ResourceLocation, Ritual> next) {
+        rituals = Collections.unmodifiableMap(new TreeMap<>(next));
     }
 
     public static void register(IEventBus bus) {
@@ -80,11 +84,11 @@ public final class PortalRituals {
             return;
         }
         ItemStack stack = event.getEntity().getItem();
-        for (Ritual r : rituals) {
-            if (r.offerings().contains(stack.getItem()) && knows(player, r.research())) {
-                event.getEntity().setData(ARRegistry.SCHOLAR_TOSS.get(), true);
-                return;
-            }
+        List<ResourceLocation> eligible = rituals.entrySet().stream()
+                .filter(e -> e.getValue().offerings().contains(stack.getItem()) && knows(player, e.getValue().research()))
+                .map(Map.Entry::getKey).toList();
+        if (!eligible.isEmpty()) {
+            event.getEntity().setData(ARRegistry.ELIGIBLE_RITUALS.get(), eligible);
         }
     }
 
@@ -93,13 +97,16 @@ public final class PortalRituals {
         if (!(entity.level() instanceof ServerLevel level) || rituals.isEmpty()) {
             return;
         }
+        if (entity.hasData(ARRegistry.SCHOLAR_TOSS.get()) || entity.hasData(ARRegistry.PORTAL_OFFERINGS.get())) {
+            migrateLegacy(entity);
+        }
         if (entity instanceof ItemEntity item) {
-            if (item.tickCount % 10 == 0 && item.hasData(ARRegistry.SCHOLAR_TOSS.get())) {
+            if (item.tickCount % 10 == 0 && item.hasData(ARRegistry.ELIGIBLE_RITUALS.get())) {
                 feed(level, item);
             }
-        } else if (entity instanceof LivingEntity && entity.tickCount % 4 == 0 && entity.hasData(ARRegistry.PORTAL_OFFERINGS.get())) {
-            for (Ritual r : rituals) {
-                if (r.completeOn(entity)) {
+        } else if (entity instanceof LivingEntity && entity.tickCount % 4 == 0 && entity.hasData(ARRegistry.RITUAL_PROGRESS.get())) {
+            for (var entry : rituals.entrySet()) {
+                if (entry.getValue().completeOn(entity, entry.getKey())) {
                     level.sendParticles(ParticleTypes.ELECTRIC_SPARK, entity.getX(), entity.getY() + level.getRandom().nextDouble() * entity.getBbHeight(),
                             entity.getZ(), 3, entity.getBbWidth() * 0.4, 0.2, entity.getBbWidth() * 0.4, 0.05);
                     if (level.getRandom().nextInt(40) == 0) {
@@ -111,21 +118,57 @@ public final class PortalRituals {
         }
     }
 
+    /** Old saves have no ritual IDs. Carry credit forward only when the recipe is unambiguous. */
+    private static void migrateLegacy(Entity entity) {
+        if (entity instanceof ItemEntity item && item.hasData(ARRegistry.SCHOLAR_TOSS.get())) {
+            if (Boolean.TRUE.equals(item.removeData(ARRegistry.SCHOLAR_TOSS.get()))) {
+                var matches = rituals.entrySet().stream().filter(e -> e.getValue().offerings().contains(item.getItem().getItem()))
+                        .map(Map.Entry::getKey).toList();
+                if (matches.size() == 1) {
+                    item.setData(ARRegistry.ELIGIBLE_RITUALS.get(), matches);
+                }
+            }
+        }
+        if (entity.hasData(ARRegistry.PORTAL_OFFERINGS.get())) {
+            List<Item> paid = entity.removeData(ARRegistry.PORTAL_OFFERINGS.get());
+            if (paid != null && !paid.isEmpty()) {
+                var matches = rituals.entrySet().stream().filter(e -> e.getValue().portal() == entity.getType()
+                        && e.getValue().offerings().containsAll(paid)).map(Map.Entry::getKey).toList();
+                if (matches.size() == 1) {
+                    entity.setData(ARRegistry.RITUAL_PROGRESS.get(), Map.of(matches.getFirst(), List.copyOf(paid)));
+                } else {
+                    // The old save cannot identify a recipe. Return its ingredients for a new offering.
+                    for (Item ingredient : paid) {
+                        entity.level().addFreshEntity(new ItemEntity(entity.level(), entity.getX(), entity.getY(),
+                                entity.getZ(), new ItemStack(ingredient)));
+                    }
+                }
+            }
+        }
+    }
+
     /** A scholar's offering that touches a ritual portal is swallowed, one item per offering kind. */
     private static void feed(ServerLevel level, ItemEntity item) {
         Item offered = item.getItem().getItem();
         for (LivingEntity portal : level.getEntitiesOfClass(LivingEntity.class, item.getBoundingBox().inflate(0.25))) {
-            for (Ritual r : rituals) {
-                if (portal.getType() != r.portal() || !r.offerings().contains(offered)) {
+            if (portal.hasData(ARRegistry.PORTAL_OFFERINGS.get())) {
+                migrateLegacy(portal);
+            }
+            for (var id : item.getData(ARRegistry.ELIGIBLE_RITUALS.get())) {
+                Ritual r = rituals.get(id);
+                if (r == null || portal.getType() != r.portal() || !r.offerings().contains(offered)) {
                     continue;
                 }
-                List<Item> have = portal.getData(ARRegistry.PORTAL_OFFERINGS.get());
+                var progress = portal.getData(ARRegistry.RITUAL_PROGRESS.get());
+                List<Item> have = progress.getOrDefault(id, List.of());
                 if (have.contains(offered)) {
                     continue;
                 }
                 List<Item> now = new ArrayList<>(have);
                 now.add(offered);
-                portal.setData(ARRegistry.PORTAL_OFFERINGS.get(), List.copyOf(now));
+                var updated = new HashMap<>(progress);
+                updated.put(id, List.copyOf(now));
+                portal.setData(ARRegistry.RITUAL_PROGRESS.get(), Map.copyOf(updated));
                 item.getItem().shrink(1);
                 if (item.getItem().isEmpty()) {
                     item.discard();
@@ -139,11 +182,18 @@ public final class PortalRituals {
 
     private static void onDrops(LivingDropsEvent event) {
         LivingEntity entity = event.getEntity();
-        if (!(entity.level() instanceof ServerLevel level) || !entity.hasData(ARRegistry.PORTAL_OFFERINGS.get())) {
+        if (!(entity.level() instanceof ServerLevel level)) {
             return;
         }
-        for (Ritual r : rituals) {
-            if (r.completeOn(entity)) {
+        if (entity.hasData(ARRegistry.PORTAL_OFFERINGS.get())) {
+            migrateLegacy(entity);
+        }
+        if (!entity.hasData(ARRegistry.RITUAL_PROGRESS.get())) {
+            return;
+        }
+        for (var entry : rituals.entrySet()) {
+            Ritual r = entry.getValue();
+            if (r.completeOn(entity, entry.getKey())) {
                 event.getDrops().add(new ItemEntity(level, entity.getX(), entity.getY() + 0.5, entity.getZ(), new ItemStack(r.drop())));
                 level.playSound(null, entity.blockPosition(), TTSounds.EGSCREECH, SoundSource.HOSTILE, 1.0f, 1.0f);
             }
@@ -157,7 +207,7 @@ public final class PortalRituals {
 
         @Override
         protected void applyDecoded(Map<ResourceLocation, Ritual> files, ResourceManager rm, ProfilerFiller profiler) {
-            rituals = List.copyOf(files.values());
+            set(files);
             Aromara.LOG.info("Aromara portal rituals: {}", files.keySet());
         }
     }

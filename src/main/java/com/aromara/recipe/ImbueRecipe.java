@@ -45,10 +45,7 @@ public class ImbueRecipe extends CustomRecipe {
                     return null;
                 }
                 oil = o;
-            } else if (stack.is(ARRegistry.IMBUABLE_ARMOR) || stack.is(ARRegistry.IMBUABLE_TOOL)) {
-                if (!gear.isEmpty()) {
-                    return null;
-                }
+            } else if (gear.isEmpty()) {
                 gear = stack;
             } else {
                 return null;
@@ -62,7 +59,7 @@ public class ImbueRecipe extends CustomRecipe {
 
     private static boolean fits(ItemStack gear, OilData oil) {
         if (oil.rancid()) {
-            return true;
+            return gear.is(ARRegistry.IMBUABLE_ARMOR) || gear.is(ARRegistry.IMBUABLE_TOOL);
         }
         Scents.Definition def = Scents.get(oil.scent());
         TagKey<Item> target = def == null ? null : OilEffects.target(def.oilEffect());

@@ -38,6 +38,7 @@ public final class AromaraClient {
                     case "cinderpearl" -> 0.1f;
                     case "shimmerleaf" -> 0.3f;
                     case "vishroom" -> 0.5f;
+                    case "ethereal_bloom" -> 0.7f;
                     default -> 0.0f;
                 };
                 return base == 0.0f ? 0.0f : base + (data.dried() ? 0.05f : 0.0f);
