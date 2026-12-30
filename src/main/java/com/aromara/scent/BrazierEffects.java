@@ -61,13 +61,17 @@ public final class BrazierEffects {
             Aromara.LOG.warn("Unknown brazier effect {} at {}", effect, pos);
             return;
         }
+        apply(def, level, pos);
+    }
+
+    static void apply(Def def, ServerLevel level, BlockPos pos) {
         AABB area = new AABB(pos).inflate(AromaraTuning.get("brazier.radius"));
         for (Action a : def.actions()) {
             run(a, level, pos, area);
         }
     }
 
-    private static List<LivingEntity> select(String selector, ServerLevel level, AABB area) {
+    public static List<LivingEntity> select(String selector, ServerLevel level, AABB area) {
         String s = selector == null ? "hostile" : selector;
         List<LivingEntity> out = new ArrayList<>();
         switch (s) {
@@ -76,8 +80,9 @@ public final class BrazierEffects {
             case "tainted" -> out.addAll(level.getEntitiesOfClass(LivingEntity.class, area, e -> e.getType().builtInRegistryHolder().is(ThaumaturgeEntityTypeTags.TAINTED)));
             case "living" -> out.addAll(level.getEntitiesOfClass(LivingEntity.class, area));
             default -> {
-                if (s.startsWith("#")) {
-                    TagKey<EntityType<?>> tag = TagKey.create(Registries.ENTITY_TYPE, Identifier.parse(s.substring(1)));
+                Identifier tagId = s.startsWith("#") ? Identifier.tryParse(s.substring(1)) : null;
+                if (tagId != null) {
+                    TagKey<EntityType<?>> tag = TagKey.create(Registries.ENTITY_TYPE, tagId);
                     out.addAll(level.getEntitiesOfClass(LivingEntity.class, area, e -> e.getType().builtInRegistryHolder().is(tag)));
                 } else {
                     Aromara.LOG.warn("Unknown entity selector {}", s);

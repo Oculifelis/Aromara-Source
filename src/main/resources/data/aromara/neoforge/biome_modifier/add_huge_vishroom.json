@@ -1,4 +1,10 @@
 {
+  "neoforge:conditions": [
+    {
+      "type": "aromara:feature",
+      "feature": "huge_vishrooms"
+    }
+  ],
   "type": "neoforge:add_features",
   "biomes": "#thaumaturge:is_magical",
   "features": "aromara:huge_vishroom",

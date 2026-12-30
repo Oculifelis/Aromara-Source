@@ -104,11 +104,11 @@ public class ServoscrivenerBlock extends BaseEntityBlock {
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        if (level.isClientSide()) {
+            return state.getValue(HAS_PAPER) ? InteractionResult.SUCCESS : InteractionResult.PASS;
+        }
         if (!(level.getBlockEntity(pos) instanceof ServoscrivenerBlockEntity be) || !be.hasBrief()) {
             return InteractionResult.PASS;
-        }
-        if (level.isClientSide()) {
-            return InteractionResult.SUCCESS;
         }
         if (player.isShiftKeyDown()) {
             ItemStack out = be.takeOut();

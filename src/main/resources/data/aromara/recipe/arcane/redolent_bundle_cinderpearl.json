@@ -3,11 +3,11 @@
   "crystals": [
     {
       "aspect": "thaumaturge:ordo",
-      "amount": 5
+      "amount": 1
     },
     {
       "aspect": "thaumaturge:terra",
-      "amount": 5
+      "amount": 1
     }
   ],
   "ingredients": [

@@ -1,4 +1,10 @@
 {
+  "neoforge:conditions": [
+    {
+      "type": "aromara:feature",
+      "feature": "brazier_cart"
+    }
+  ],
   "type": "minecraft:crafting_shapeless",
   "category": "misc",
   "ingredients": [

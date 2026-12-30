@@ -1,6 +1,6 @@
 # Dedicated-server smoke checks
 
-Run `gradlew coverageTest -Pselftest --no-daemon --max-workers=4 "-Dorg.gradle.jvmargs=-Xmx4g"` under the shared heavy-job lock.
+Run `gradlew coverageTest -Pselftest --no-daemon --max-workers=4 "-Dorg.gradle.jvmargs=-Xmx4g"`.
 
 The suite starts a dedicated server with `--nogui`, uses an isolated world under `build/coverage-run`, writes `build/coverage-result.json` in that project, and stops itself. The verification task fails on missing results or failed checks.
 
@@ -8,4 +8,4 @@ Checks cover live block/item registries; every recipe through its registry-aware
 
 Test sources compile only with `-Pselftest`. Normal builds exclude them. Do not use that property for release builds. There is no version change.
 
-For the 0.7.1 gameplay regressions, run `gradlew auditTest -PauditTest` in either project under the shared job runner. The task uses a loopback-only dedicated server in `build/audit-server`. The test exercises every machine render state, brief replacement, cart automation, oil crafting and saves, overlapping portal rituals, legacy offerings and protocol negotiation.
+For the 0.7.1 gameplay regressions, run `gradlew auditTest -PauditTest` in either project. The task uses a loopback-only dedicated server in `build/audit-server`. The test exercises every machine render state, brief replacement, cart automation, oil crafting and saves, overlapping portal rituals, legacy offerings and protocol negotiation.

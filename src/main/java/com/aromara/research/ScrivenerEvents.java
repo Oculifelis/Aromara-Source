@@ -104,10 +104,15 @@ public final class ScrivenerEvents {
         }
         ServoscrivenerBlockEntity scrivener = nearestWanting(level, event.getPos(), aspect);
         Holder<IAspect> holder = Aspects.resolve(level, aspect);
-        if (scrivener == null || holder == null || !jar.drain(holder, amount)) {
+        if (scrivener == null || holder == null) {
             return;
         }
-        scrivener.offer(aspect, amount);
+        // Only what the riddle still owes leaves the jar.
+        int paid = Math.min(amount, scrivener.owed(aspect));
+        if (paid <= 0 || !jar.drain(holder, paid)) {
+            return;
+        }
+        scrivener.offer(aspect, paid);
         jar.clearAspectIfEmpty();
         BlockPos p = event.getPos();
         level.sendParticles(ParticleTypes.WITCH, p.getX() + 0.5, p.getY() + 0.6, p.getZ() + 0.5, 12, 0.2, 0.2, 0.2, 0.02);

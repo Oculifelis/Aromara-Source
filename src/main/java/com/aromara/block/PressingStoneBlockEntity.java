@@ -95,7 +95,10 @@ public class PressingStoneBlockEntity extends BlockEntity {
         }
         Scents.Definition def = Scents.get(scent.scent());
         toPull.clear();
-        if (def != null) {
+        List<AspectInstance> remainder = bundle.get(ARRegistry.PRESSING_REMAINDER.get());
+        if (remainder != null) {
+            toPull.addAll(remainder);
+        } else if (def != null) {
             for (AspectInstance a : AspectIndexAccess.of(new ItemStack(def.plant())).entries()) {
                 for (int i = 0; i < a.amount(); i++) {
                     toPull.add(a.withAmount(1));
@@ -124,20 +127,24 @@ public class PressingStoneBlockEntity extends BlockEntity {
         be.pressLeft--;
         if (!be.toPull.isEmpty() && !be.catalyst.isEmpty()
                 && level.getRandom().nextDouble() < AromaraTuning.get("pressing_stone.crystal_chance")) {
-            AspectInstance a = be.toPull.remove(level.getRandom().nextInt(be.toPull.size()));
+            int index = level.getRandom().nextInt(be.toPull.size());
+            AspectInstance a = be.toPull.get(index);
             ItemStack crystal = EssentiaCrystalAccess.create(a.aspect(), 1);
             ItemEntity drop = new ItemEntity(level, pos.getX() + 0.5, pos.getY() + 1.05, pos.getZ() + 0.5, crystal);
             drop.setDeltaMovement(0, 0.2, 0);
-            level.addFreshEntity(drop);
-            be.catalyst.shrink(1);
-            if (level.getRandom().nextDouble() < AromaraTuning.get("pressing_stone.flux_chance")) {
-                AuraHelper.polluteAura(level, pos, (float) AromaraTuning.get("pressing_stone.flux_amount"), true);
+            if (level.addFreshEntity(drop)) {
+                be.toPull.remove(index);
+                be.catalyst.shrink(1);
+                if (level.getRandom().nextDouble() < AromaraTuning.get("pressing_stone.flux_chance")) {
+                    AuraHelper.polluteAura(level, pos, (float) AromaraTuning.get("pressing_stone.flux_amount"), true);
+                }
             }
         }
         if (be.pressLeft == 0) {
             ScentData scent = be.bundle.get(ARRegistry.SCENT.get());
             if (scent != null) {
                 be.bundle.set(ARRegistry.SCENT.get(), scent.asDried());
+                be.bundle.remove(ARRegistry.PRESSING_REMAINDER.get());
             }
             be.toPull.clear();
             be.setDown(false);
@@ -149,6 +156,9 @@ public class PressingStoneBlockEntity extends BlockEntity {
     public void preRemoveSideEffects(BlockPos pos, BlockState state) {
         if (level != null) {
             Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), catalyst);
+            if (isPressing() && !bundle.isEmpty()) {
+                bundle.set(ARRegistry.PRESSING_REMAINDER.get(), List.copyOf(toPull));
+            }
             Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), bundle);
         }
     }

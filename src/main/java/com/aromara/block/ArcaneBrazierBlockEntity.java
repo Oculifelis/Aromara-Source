@@ -16,6 +16,11 @@ import net.minecraft.world.level.storage.ValueOutput;
 public class ArcaneBrazierBlockEntity extends BlockEntity {
     final BrazierCore core = new BrazierCore(this::changed);
 
+    /** What burns inside; for the server self-checks. */
+    public BrazierCore core() {
+        return core;
+    }
+
     public ArcaneBrazierBlockEntity(BlockPos pos, BlockState state) {
         super(ARRegistry.ARCANE_BRAZIER_BE.get(), pos, state);
     }
@@ -32,7 +37,8 @@ public class ArcaneBrazierBlockEntity extends BlockEntity {
     }
 
     public static void serverTick(Level level, BlockPos pos, BlockState state, ArcaneBrazierBlockEntity be) {
-        if (level instanceof ServerLevel server && be.core.tick(server, pos)) {
+        // The countdown alone is saved once a second.
+        if (level instanceof ServerLevel server && (be.core.tick(server, pos) || be.core.isLit() && level.getGameTime() % 20 == 0)) {
             be.setChanged();
         }
     }

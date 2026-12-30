@@ -31,7 +31,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * A crucible fitted with a Heating Element. It burns ignis essentia drawn up a tube from below. Flesh melts into
  * impure fat, salis mundus cleans it, a dried bundle scents it, and the oil is scooped with a Scent Phial. Each
- * stage takes {@code stage_ticks} ticks; fat left alone {@code spoil_ticks} past its stage turns rancid.
+ * stage takes {@code stage_ticks} ticks; fat left alone {@code spoil_ticks} past its stage turns rancid. A redstone
+ * signal pauses it.
  */
 public class CandleVatBlockEntity extends BlockEntity {
     private static final Identifier RANCID = Aromara.id("rancid");
@@ -50,7 +51,7 @@ public class CandleVatBlockEntity extends BlockEntity {
         return sink;
     }
 
-    private int status() {
+    public int status() {
         return getBlockState().getValue(CandleVatBlock.STATUS);
     }
 
@@ -65,7 +66,7 @@ public class CandleVatBlockEntity extends BlockEntity {
     }
 
     /** Tries one item into the vat; returns true when it was used. */
-    boolean mixIn(ItemStack stack) {
+    public boolean mixIn(ItemStack stack) {
         int status = status();
         int stage = AromaraTuning.getInt("candle_vat.stage_ticks");
         if (status == CandleVatBlock.EMPTY && stack.is(ARRegistry.VAT_FAT)) {
@@ -109,20 +110,32 @@ public class CandleVatBlockEntity extends BlockEntity {
         return phial;
     }
 
+    /** A redstone signal switches the vat off, as the original's: it draws no ignis and nothing boils. */
+    public boolean isOn() {
+        return level == null || !level.hasNeighborSignal(worldPosition);
+    }
+
     public static void serverTick(Level level, BlockPos pos, BlockState state, CandleVatBlockEntity be) {
-        be.drawIgnis(level, pos);
         if (level.getGameTime() % 10 == 0) {
             be.catchThrownItems(level, pos);
         }
+        if (!be.isOn()) {
+            return;
+        }
+        be.drawIgnis(level, pos);
         int status = be.status();
         if (be.ignis <= 0 || status == CandleVatBlock.EMPTY || status == CandleVatBlock.RANCID) {
             return;
         }
+        // The countdown alone is saved once a second.
+        boolean save = level.getGameTime() % 20 == 0;
         if (level.getGameTime() % AromaraTuning.getInt("candle_vat.essentia_interval") == 0) {
             be.ignis--;
+            save = true;
         }
         be.timer--;
         if (be.timer == 0) {
+            save = true;
             if (status == CandleVatBlock.FLESH) {
                 be.setStatus(CandleVatBlock.IMPURE);
             } else if (status == CandleVatBlock.LIQUID && !be.bundle.isEmpty()) {
@@ -132,6 +145,7 @@ public class CandleVatBlockEntity extends BlockEntity {
                 be.setStatus(CandleVatBlock.IMBUED);
             }
         } else if (be.timer < -AromaraTuning.getInt("candle_vat.spoil_ticks") && status != CandleVatBlock.FLESH) {
+            save = true;
             ScentData scent = be.bundle.get(ARRegistry.SCENT.get());
             if (be.oil == null && scent != null) {
                 be.oil = scent.scent();
@@ -141,7 +155,9 @@ public class CandleVatBlockEntity extends BlockEntity {
             be.setStatus(CandleVatBlock.RANCID);
             level.playSound(null, pos, SoundEvents.SLIME_SQUISH, SoundSource.BLOCKS, 0.6f, 0.6f);
         }
-        be.setChanged();
+        if (save) {
+            be.setChanged();
+        }
     }
 
     /** Tubes are pulled from, not pushed into: take one ignis from the tube or jar under the vat. */
@@ -169,11 +185,10 @@ public class CandleVatBlockEntity extends BlockEntity {
         for (ItemEntity item : items) {
             ItemStack stack = item.getItem();
             if (!stack.isEmpty() && mixIn(stack)) {
-                stack.shrink(1);
-                if (stack.isEmpty()) {
+                if (stack.getCount() == 1) {
                     item.discard();
                 } else {
-                    item.setItem(stack);
+                    item.setItem(stack.copyWithCount(stack.getCount() - 1));
                 }
                 return;
             }
@@ -228,12 +243,12 @@ public class CandleVatBlockEntity extends BlockEntity {
 
         @Override
         public @Nullable Holder<IAspect> getSuctionType(@Nullable Direction side) {
-            return ignis < AromaraTuning.getInt("candle_vat.essentia_max") ? ignisHolder() : null;
+            return isOn() && ignis < AromaraTuning.getInt("candle_vat.essentia_max") ? ignisHolder() : null;
         }
 
         @Override
         public int getSuctionAmount(@Nullable Direction side) {
-            return ignis < AromaraTuning.getInt("candle_vat.essentia_max") ? AromaraTuning.getInt("candle_vat.suction") : 0;
+            return isOn() && ignis < AromaraTuning.getInt("candle_vat.essentia_max") ? AromaraTuning.getInt("candle_vat.suction") : 0;
         }
 
         @Override
@@ -248,7 +263,7 @@ public class CandleVatBlockEntity extends BlockEntity {
 
         @Override
         public int addEssentia(Holder<IAspect> type, int amount, Direction side, boolean simulate) {
-            if (!type.is(TTAspects.IGNIS)) {
+            if (!type.is(TTAspects.IGNIS) || !isOn()) {
                 return 0;
             }
             int moved = Math.max(0, Math.min(amount, AromaraTuning.getInt("candle_vat.essentia_max") - ignis));

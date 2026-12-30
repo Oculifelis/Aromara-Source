@@ -5,7 +5,13 @@
     "thaumaturge:tallow",
     "minecraft:clay_ball",
     "thaumaturge:salis_mundus",
-    "thaumaturge:phial"
+    {
+      "neoforge:ingredient_type": "neoforge:components",
+      "items": "thaumaturge:phial",
+      "components": {
+        "!thaumaturge:aspects": {}
+      }
+    }
   ],
   "research": {
     "entry": "aromara:scent_boiling",

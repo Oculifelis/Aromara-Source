@@ -54,7 +54,7 @@ public class PressingStoneBlock extends BaseEntityBlock implements IInteractWith
             return InteractionResult.TRY_WITH_EMPTY_HAND;
         }
         if (level.isClientSide()) {
-            return InteractionResult.SUCCESS;
+            return held.is(ARRegistry.PRESSING_CATALYST) || held.has(ARRegistry.SCENT.get()) ? InteractionResult.SUCCESS : InteractionResult.TRY_WITH_EMPTY_HAND;
         }
         int moved = be.insert(held);
         if (moved <= 0) {
@@ -69,7 +69,8 @@ public class PressingStoneBlock extends BaseEntityBlock implements IInteractWith
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-        if (!(level.getBlockEntity(pos) instanceof PressingStoneBlockEntity be)) {
+        // Only an empty hand takes things out, as in the original (an item it refused does not pull the contents out).
+        if (!player.getMainHandItem().isEmpty() || !(level.getBlockEntity(pos) instanceof PressingStoneBlockEntity be)) {
             return InteractionResult.PASS;
         }
         if (level.isClientSide()) {

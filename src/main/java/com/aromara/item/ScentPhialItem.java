@@ -29,7 +29,8 @@ public class ScentPhialItem extends Item {
     public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> out, TooltipFlag flag) {
         OilData oil = stack.get(ARRegistry.OIL.get());
         if (oil != null) {
-            out.accept(Component.translatable("tooltip.aromara.oil.effect." + oil.scent().getNamespace() + "." + oil.scent().getPath())
+            String key = oil.rancid() ? "aromara.rancid" : oil.scent().getNamespace() + "." + oil.scent().getPath();
+            out.accept(Component.translatable("tooltip.aromara.oil.effect." + key)
                     .withStyle(oil.rancid() ? ChatFormatting.DARK_GRAY : ChatFormatting.GRAY));
         }
     }

@@ -23,6 +23,9 @@ dependencies {
     compileOnly files('libs/jei-26.1.2-common-api-29.47.0.111.jar')
     runtimeOnly files('libs/curios-neoforge-15.0.0+26.1.2.jar')
     runtimeOnly files('libs/lithostitched-1.8.1-neoforge-26.1.jar')
+    // Recipe and block viewers, loaded in runClient and the playtest only.
+    runtimeOnly files('libs/jei-26.1.2-neoforge-29.47.0.111.jar')
+    runtimeOnly files('libs/jade-26.1.12+neoforge.jar')
 }
 
 neoForge {
