@@ -4,8 +4,12 @@ import com.aromara.ARRegistry;
 import com.aromara.item.OilData;
 import com.aromara.item.RedolentBundleItem;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -14,15 +18,21 @@ import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerDestroyItemEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 /** Runs the oil effects data: worn armour on damage taken, held tools on a hit or when they would break. */
 public final class OilEvents {
@@ -32,6 +42,9 @@ public final class OilEvents {
     public static void register(IEventBus bus) {
         bus.addListener(OilEvents::onIncomingDamage);
         bus.addListener(OilEvents::onToolBreak);
+        bus.addListener(OilEvents::onPlayerTick);
+        bus.addListener(OilEvents::onLogout);
+        bus.addListener(OilEvents::onServerStopped);
         bus.addListener(OilEvents::onTooltip);
     }
 
@@ -156,7 +169,7 @@ public final class OilEvents {
         Player player = event.getEntity();
         ItemStack broken = event.getOriginal();
         InteractionHand hand = event.getHand();
-        if (hand == null || player.level().isClientSide() || broken.isEmpty()) {
+        if (hand == null || player.level().isClientSide() || broken.isEmpty() || !woreOut(player, broken, hand)) {
             return;
         }
         ResourceLocation id = OilEffects.effectOf(broken);
@@ -172,11 +185,94 @@ public final class OilEvents {
             if (player.getFoodData().getFoodLevel() < cost) {
                 return;
             }
-            player.getFoodData().setFoodLevel(player.getFoodData().getFoodLevel() - (int) cost);
+            // Combat must finish clearing the broken stack before the replacement goes into a player's hand.
             ItemStack restored = broken.copyWithCount(1);
             restored.setDamageValue(restored.getMaxDamage() - 1);
-            player.setItemInHand(hand, restored);
+            Pending pending = new Pending(hand, restored, (int) cost);
+            if (player instanceof FakePlayer && !FAKE_ATTACKERS.contains(player.getUUID())) {
+                // Non-combat automation can empty its fake player's hands as soon as the action returns.
+                restore(player, pending);
+            } else {
+                PENDING.computeIfAbsent(player.getUUID(), u -> new ArrayList<>()).add(pending);
+            }
             return;
+        }
+    }
+
+    private record Broken(Item item, EquipmentSlot slot, long time) {
+    }
+
+    private record Pending(InteractionHand hand, ItemStack tool, int cost) {
+    }
+
+    private static final Map<UUID, Broken> BROKEN = new HashMap<>();
+    private static final Map<UUID, List<Pending>> PENDING = new HashMap<>();
+    private static final Set<UUID> FAKE_ATTACKERS = new HashSet<>();
+
+    /** Fake players do not tick, so restore a weapon as soon as the outer attack has finished its hand cleanup. */
+    public static void duringFakeAttack(FakePlayer player, Runnable attack) {
+        UUID id = player.getUUID();
+        boolean outer = FAKE_ATTACKERS.add(id);
+        try {
+            attack.run();
+        } finally {
+            if (outer) {
+                FAKE_ATTACKERS.remove(id);
+                restorePending(player);
+            }
+        }
+    }
+
+    /** An item in {@code slot} just wore out; see {@code LivingEntityMixin}. */
+    public static void noteBroken(Player player, Item item, EquipmentSlot slot) {
+        if (slot == EquipmentSlot.MAINHAND || slot == EquipmentSlot.OFFHAND) {
+            BROKEN.put(player.getUUID(), new Broken(item, slot, player.level().getGameTime()));
+        }
+    }
+
+    /** True once for an item that wore out this tick, false for one that was given away or used up. */
+    private static boolean woreOut(Player player, ItemStack stack, InteractionHand hand) {
+        Broken b = BROKEN.remove(player.getUUID());
+        return b != null && b.time() == player.level().getGameTime() && stack.is(b.item())
+                && b.slot() == (hand == InteractionHand.MAIN_HAND ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND);
+    }
+
+    private static void onPlayerTick(PlayerTickEvent.Post event) {
+        if (!event.getEntity().level().isClientSide()) {
+            restorePending(event.getEntity());
+        }
+    }
+
+    private static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        restorePending(event.getEntity());
+        BROKEN.remove(event.getEntity().getUUID());
+    }
+
+    private static void onServerStopped(ServerStoppedEvent event) {
+        BROKEN.clear();
+        PENDING.clear();
+    }
+
+    /** Puts back the tools the oil saved this tick and takes their food cost. */
+    private static void restorePending(Player player) {
+        List<Pending> saved = PENDING.isEmpty() ? null : PENDING.remove(player.getUUID());
+        if (saved != null) {
+            saved.forEach(p -> restore(player, p));
+        }
+    }
+
+    private static void restore(Player player, Pending p) {
+        int food = player.getFoodData().getFoodLevel();
+        if (food < p.cost()) {
+            return;
+        }
+        player.getFoodData().setFoodLevel(food - p.cost());
+        if (!player.isAlive()) {
+            player.drop(p.tool(), false);
+        } else if (player.getItemInHand(p.hand()).isEmpty()) {
+            player.setItemInHand(p.hand(), p.tool());
+        } else if (!player.getInventory().add(p.tool())) {
+            player.drop(p.tool(), false);
         }
     }
 

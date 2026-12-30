@@ -95,9 +95,13 @@ public final class BrazierBrews {
             if (instant && !instantNow) {
                 continue;
             }
+            boolean inverts = type.is(net.minecraft.world.effect.MobEffects.HARM) || type.is(net.minecraft.world.effect.MobEffects.HEAL);
             boolean harmful = type.value().getCategory() == MobEffectCategory.HARMFUL;
             for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, area,
                     e -> e.isAlive() && (harmful ? e instanceof Enemy : isAlly(e)))) {
+                if (inverts && target.isInvertedHealAndHarm()) {
+                    continue;
+                }
                 if (instant) {
                     type.value().applyInstantenousEffect(null, null, target, effect.getAmplifier(), 1.0);
                 } else {

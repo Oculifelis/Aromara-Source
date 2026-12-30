@@ -51,6 +51,7 @@ public class ServoscrivenerBlockEntity extends BlockEntity {
     private final List<Need> needs = new ArrayList<>();
     private int delay;
     private boolean started;
+    private @Nullable String riddleText;
 
     public ServoscrivenerBlockEntity(BlockPos pos, BlockState state) {
         super(ARRegistry.SERVOSCRIVENER_BE.get(), pos, state);
@@ -72,6 +73,7 @@ public class ServoscrivenerBlockEntity extends BlockEntity {
             return false;
         }
         brief = held.copyWithCount(1);
+        riddleText = riddle.text();
         List<Integer> order = new ArrayList<>();
         for (int i = 0; i < riddle.words().size(); i++) {
             order.add(i);
@@ -101,6 +103,7 @@ public class ServoscrivenerBlockEntity extends BlockEntity {
 
     private void annul() {
         brief = ItemStack.EMPTY;
+        riddleText = null;
         needs.clear();
         delay = 0;
         started = false;
@@ -118,6 +121,17 @@ public class ServoscrivenerBlockEntity extends BlockEntity {
         return hasBrief() && needs.stream().anyMatch(n -> n.left() > 0 && n.aspect().equals(aspect));
     }
 
+    /** How much of {@code aspect} the picked words still need. */
+    public int owed(ResourceKey<IAspect> aspect) {
+        int owed = 0;
+        for (Need n : needs) {
+            if (n.left() > 0 && n.aspect().equals(aspect)) {
+                owed += n.left();
+            }
+        }
+        return owed;
+    }
+
     /** Pays {@code amount} of {@code aspect} into the words that ask for it, in order. */
     public void offer(ResourceKey<IAspect> aspect, int amount) {
         for (int i = 0; i < needs.size() && amount > 0; i++) {
@@ -133,16 +147,35 @@ public class ServoscrivenerBlockEntity extends BlockEntity {
 
     /** Sends the riddle with the picked words in purple and what each still needs, solved ones in green. */
     void inform(Player player) {
-        BriefData data = brief.get(ARRegistry.BRIEF.get());
-        Riddles.@Nullable Riddle riddle = data == null ? null : Riddles.get(data.research());
-        if (riddle == null || level == null) {
+        if (!hasBrief() || level == null) {
             return;
         }
         level.playSound(null, worldPosition, TTSounds.CHANT, SoundSource.BLOCKS, 0.5f, 1.0f);
-        player.sendSystemMessage(riddleText(riddle.text()));
+        if (riddleText == null) {
+            BriefData data = brief.get(ARRegistry.BRIEF.get());
+            Riddles.Riddle riddle = data == null ? null : Riddles.get(data.research());
+            // Older saves stored the debts but not the text. Adopt the current text only if its clues still fit.
+            if (riddle != null && needs.stream().allMatch(n -> n.word() >= 0 && n.word() < riddle.words().size()
+                    && n.aspect().equals(riddle.words().get(n.word()).aspect()) && n.left() <= riddle.words().get(n.word()).amount())) {
+                riddleText = riddle.text();
+                setChanged();
+            }
+        }
+        if (riddleText != null) {
+            player.sendSystemMessage(formatRiddle(riddleText));
+        } else {
+            MutableComponent outstanding = Component.translatable("message.aromara.scrivener.outstanding");
+            for (Need need : needs) {
+                if (need.left() > 0) {
+                    outstanding.append(Component.literal(" " + need.aspect().location() + " (" + need.left() + ")")
+                            .withStyle(ChatFormatting.DARK_PURPLE));
+                }
+            }
+            player.sendSystemMessage(outstanding);
+        }
     }
 
-    private MutableComponent riddleText(String text) {
+    private MutableComponent formatRiddle(String text) {
         MutableComponent out = Component.empty().withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC);
         StringBuilder plain = new StringBuilder();
         int word = 0;
@@ -192,8 +225,8 @@ public class ServoscrivenerBlockEntity extends BlockEntity {
                 for (Player p : level.getEntitiesOfClass(Player.class, new AABB(pos).inflate(r))) {
                     be.inform(p);
                 }
-                be.setChanged();
             }
+            be.setChanged();
             return;
         }
         if (be.needs.stream().allMatch(n -> n.left() <= 0)) {
@@ -207,11 +240,12 @@ public class ServoscrivenerBlockEntity extends BlockEntity {
         if (data != null) {
             ResearchBriefItem.setBrief(done, data.asDone());
         }
-        annul();
-        level.playSound(null, pos, TTSounds.LEARN, SoundSource.BLOCKS, 3.0f, 1.0f);
         ItemEntity drop = new ItemEntity(level, pos.getX() + 0.5, pos.getY() + 1.05, pos.getZ() + 0.5, done);
         drop.setDeltaMovement(0, 0.2, 0);
-        level.addFreshEntity(drop);
+        if (level.addFreshEntity(drop)) {
+            annul();
+            level.playSound(null, pos, TTSounds.LEARN, SoundSource.BLOCKS, 3.0f, 1.0f);
+        }
     }
 
     public void preRemoveSideEffects(BlockPos pos, BlockState state) {
@@ -226,6 +260,7 @@ public class ServoscrivenerBlockEntity extends BlockEntity {
         ValueOutput out = new ValueOutput(tag, registries);
         out.store("Brief", ItemStack.OPTIONAL_CODEC, brief);
         out.store("Needs", Need.CODEC.listOf(), List.copyOf(needs));
+        out.storeNullable("RiddleText", Codec.STRING, riddleText);
         out.putInt("Delay", delay);
         out.putBoolean("Started", started);
     }
@@ -237,6 +272,7 @@ public class ServoscrivenerBlockEntity extends BlockEntity {
         brief = in.read("Brief", ItemStack.OPTIONAL_CODEC).orElse(ItemStack.EMPTY);
         needs.clear();
         in.read("Needs", Need.CODEC.listOf()).ifPresent(needs::addAll);
+        riddleText = in.read("RiddleText", Codec.STRING).orElse(null);
         delay = in.getIntOr("Delay", 0);
         started = in.getBooleanOr("Started", false);
     }

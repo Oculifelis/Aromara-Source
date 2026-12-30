@@ -1,5 +1,6 @@
 package com.aromara.item;
 
+import com.aromara.ARCart;
 import com.aromara.ARRegistry;
 import com.aromara.entity.BrazierCart;
 import net.minecraft.core.BlockPos;
@@ -35,7 +36,7 @@ public class BrazierCartItem extends Item {
             RailShape shape = state.getBlock() instanceof BaseRailBlock rail
                     ? rail.getRailDirection(state, level, pos, null) : RailShape.NORTH_SOUTH;
             double lift = shape.isAscending() ? 0.5 : 0.0;
-            BrazierCart cart = new BrazierCart(ARRegistry.BRAZIER_CART_TYPE.get(), server);
+            BrazierCart cart = new BrazierCart(ARCart.BRAZIER_CART_TYPE.get(), server);
             double x = pos.getX() + 0.5;
             double y = pos.getY() + 0.0625 + lift;
             double z = pos.getZ() + 0.5;
@@ -44,10 +45,12 @@ public class BrazierCartItem extends Item {
             cart.yo = y;
             cart.zo = z;
             EntityType.<BrazierCart>createDefaultStackConfig(server, stack, context.getPlayer()).accept(cart);
-            server.addFreshEntity(cart);
+            if (!server.addFreshEntity(cart)) {
+                return InteractionResult.FAIL;
+            }
             server.gameEvent(GameEvent.ENTITY_PLACE, pos, GameEvent.Context.of(context.getPlayer(), server.getBlockState(pos.below())));
+            stack.shrink(1);
         }
-        stack.shrink(1);
         return InteractionResult.sidedSuccess(level.isClientSide);
     }
 }

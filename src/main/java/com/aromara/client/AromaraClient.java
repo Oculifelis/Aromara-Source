@@ -1,8 +1,11 @@
 package com.aromara.client;
 
+import com.aromara.ARCart;
+import com.aromara.AromaraConfig;
 import com.aromara.ARRegistry;
 import com.aromara.Aromara;
 import com.aromara.item.ScentData;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.renderer.entity.MinecartRenderer;
 import net.minecraft.client.renderer.item.ItemProperties;
@@ -23,12 +26,15 @@ public final class AromaraClient {
 
     @SubscribeEvent
     static void renderers(EntityRenderersEvent.RegisterRenderers event) {
-        event.registerEntityRenderer(ARRegistry.BRAZIER_CART_TYPE.get(), ctx -> new MinecartRenderer<>(ctx, ModelLayers.MINECART));
+        if (AromaraConfig.Group.BRAZIER_CART.on()) {
+            event.registerEntityRenderer(ARCart.BRAZIER_CART_TYPE.get(), ctx -> new MinecartRenderer<>(ctx, ModelLayers.MINECART));
+        }
     }
 
     @SubscribeEvent
     static void setup(FMLClientSetupEvent event) {
         event.enqueueWork(() -> {
+            RecolouredTexture.register(Minecraft.getInstance().getTextureManager());
             ItemProperties.register(ARRegistry.REDOLENT_BUNDLE.get(), Aromara.id("bundle"), (stack, level, entity, seed) -> {
                 ScentData data = stack.get(ARRegistry.SCENT.get());
                 if (data == null || !data.scent().getNamespace().equals(Aromara.MODID)) {

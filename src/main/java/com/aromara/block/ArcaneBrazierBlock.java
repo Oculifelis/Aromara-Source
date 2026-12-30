@@ -18,6 +18,8 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemUtils;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
@@ -34,7 +36,10 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 
-/** Coal and a dried bundle go in by hand; a wand lights it for a little ignis vis (the original wanted a lens). */
+/**
+ * Coal and a dried bundle go in by hand; a wand lights it for a little ignis vis (the original wanted a lens). A water
+ * bucket puts it out.
+ */
 public class ArcaneBrazierBlock extends BaseEntityBlock implements IInteractWithCaster {
     public static final int EMPTY = BrazierCore.EMPTY;
     public static final int FUELLED = BrazierCore.FUELLED;
@@ -79,6 +84,16 @@ public class ArcaneBrazierBlock extends BaseEntityBlock implements IInteractWith
             return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         }
         if (level.isClientSide()) {
+            boolean lit = state.getValue(STATUS) == BURNING;
+            return held.is(ARRegistry.BRAZIER_FUEL) || held.has(ARRegistry.SCENT.get())
+                    || lit && (held.is(Items.WATER_BUCKET) || held.is(com.aromara.scent.BrazierBrews.POURABLE))
+                    ? ItemInteractionResult.SUCCESS : ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        }
+        if (held.is(Items.WATER_BUCKET) && be.core.isLit()) {
+            // As in the original: water puts a lit brazier out and leaves an empty bucket. The coal stays.
+            be.core.extinguish();
+            player.setItemInHand(hand, ItemUtils.createFilledResult(held, player, new ItemStack(Items.BUCKET)));
+            level.playSound(null, pos, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.8f, 1.0f);
             return ItemInteractionResult.SUCCESS;
         }
         if (be.core.pour(held)) {
@@ -99,7 +114,8 @@ public class ArcaneBrazierBlock extends BaseEntityBlock implements IInteractWith
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-        if (!(level.getBlockEntity(pos) instanceof ArcaneBrazierBlockEntity be)) {
+        // Only an empty hand takes things out, as in the original (an item it refused does not pull the contents out).
+        if (!player.getMainHandItem().isEmpty() || !(level.getBlockEntity(pos) instanceof ArcaneBrazierBlockEntity be)) {
             return InteractionResult.PASS;
         }
         if (level.isClientSide()) {

@@ -38,6 +38,9 @@ dependencies {
     // Load-checked in the playtest: Thaumaturgic Brewing makes the brews poured on the brazier, Infusion is a load check.
     runtimeOnly files('libs/thaumaturgicbrewing-1.21.1-0.2.0.jar')
     runtimeOnly files('libs/thaumaturgicinfusion-1.21.1-0.8.3.jar')
+    // Recipe and block viewers, loaded in runClient and the playtest only.
+    runtimeOnly files('libs/jei-1.21.1-neoforge-19.64.0.455.jar')
+    runtimeOnly files('libs/Jade-1.21.1-NeoForge-15.10.3.jar')
 }
 
 neoForge {

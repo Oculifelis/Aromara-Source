@@ -1,6 +1,7 @@
 package com.aromara.scent;
 
 import com.aromara.ARRegistry;
+import com.aromara.AromaraConfig;
 import com.aromara.data.AromaraTuning;
 import com.aromara.data.Scents;
 import com.aromara.item.ScentData;
@@ -111,6 +112,9 @@ public final class BrazierCore {
 
     /** Pours a brew on; false if unlit, already burning a brew, or the item is no brew. */
     public boolean pour(ItemStack held) {
+        if (!AromaraConfig.Group.BRAZIER_BREWS.on()) {
+            return false;
+        }
         PotionContents contents = BrazierBrews.pourable(held);
         if (!isLit() || brew != null || contents == null) {
             return false;
@@ -167,17 +171,20 @@ public final class BrazierCore {
         onChange.run();
     }
 
-    /** One server tick at {@code pos}; returns true if anything was saved-worthy changed. */
+    /** One server tick at {@code pos}; returns true when it did more than count down. */
     public boolean tick(ServerLevel level, BlockPos pos) {
         if (burning == null) {
             return false;
         }
+        boolean used = false;
         if (brew != null) {
-            if (brewTicks % Math.max(1, AromaraTuning.getInt("brew.refresh_ticks")) == 0) {
+            int refresh = Math.max(1, AromaraTuning.getInt("brew.refresh_ticks"));
+            if (brewTicks % refresh == 0 || (brewRefreshes == 0 && brewTicks < refresh)) {
                 BrazierBrews.pulse(brew, level, pos, brewRefreshes++);
             }
             if (--brewTicks <= 0) {
                 brew = null;
+                used = true;
             }
         }
         // A brew and a scent together burn the coal faster.
@@ -186,7 +193,7 @@ public final class BrazierCore {
             perCoal = Math.max(1, perCoal / Math.max(1, AromaraTuning.getInt("brew.coal_rate")));
         }
         if (++pulse < perCoal) {
-            return true;
+            return used;
         }
         pulse = 0;
         if (coal.isEmpty()) {
@@ -227,7 +234,7 @@ public final class BrazierCore {
         bundle = in.read("Bundle", ItemStack.OPTIONAL_CODEC).orElse(ItemStack.EMPTY);
         burning = in.read("Burning", ResourceLocation.CODEC).orElse(null);
         pulse = in.getIntOr("Pulse", 0);
-        brew = in.read("Brew", PotionContents.CODEC).orElse(null);
+        brew = AromaraConfig.Group.BRAZIER_BREWS.on() ? in.read("Brew", PotionContents.CODEC).orElse(null) : null;
         brewTicks = in.getIntOr("BrewTicks", 0);
         brewRefreshes = in.getIntOr("BrewRefreshes", 0);
     }

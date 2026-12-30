@@ -2,6 +2,7 @@ package com.aromara.compat;
 
 import com.aromara.ARRegistry;
 import com.aromara.Aromara;
+import com.aromara.AromaraConfig;
 import com.aromara.data.Scents;
 import com.aromara.item.OilData;
 import com.aromara.item.ScentData;
@@ -55,12 +56,18 @@ public final class AromaraJeiPlugin implements IModPlugin {
 
     @Override
     public void registerCategories(IRecipeCategoryRegistration registration) {
+        if (!AromaraConfig.Group.JEI.on()) {
+            return;
+        }
         IGuiHelper gui = registration.getJeiHelpers().getGuiHelper();
         registration.addRecipeCategories(new PressingCategory(gui), new VatCategory(gui), new BrazierCategory(gui), new RitualCategory(gui));
     }
 
     @Override
     public void registerRecipeCatalysts(IRecipeCatalystRegistration registration) {
+        if (!AromaraConfig.Group.JEI.on()) {
+            return;
+        }
         registration.addRecipeCatalysts(PRESSING, ARRegistry.PRESSING_STONE.get());
         registration.addRecipeCatalysts(CANDLE_VAT, ARRegistry.CANDLE_VAT.get(), ARRegistry.HEATING_ELEMENT.get());
         registration.addRecipeCatalysts(BRAZIER, ARRegistry.ARCANE_BRAZIER.get());
@@ -68,6 +75,9 @@ public final class AromaraJeiPlugin implements IModPlugin {
 
     @Override
     public void registerRecipes(IRecipeRegistration registration) {
+        if (!AromaraConfig.Group.JEI.on()) {
+            return;
+        }
         List<Scent> scents = new ArrayList<>();
         Scents.all().forEach((id, def) -> scents.add(new Scent(id, def)));
         scents.sort((a, b) -> a.id().compareTo(b.id()));

@@ -2,8 +2,6 @@ package com.aromara.item;
 
 import com.aromara.ARRegistry;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
@@ -11,10 +9,8 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 
-/** Used on a Thaumaturge crucible, it turns the crucible into a Candle Vat. */
+/** Used on a Thaumaturge crucible (block tag {@code aromara:vat_base}), it turns the crucible into a Candle Vat. */
 public class HeatingElementItem extends Item {
-    private static final ResourceLocation CRUCIBLE = ResourceLocation.fromNamespaceAndPath("thaumaturge", "crucible");
-
     public HeatingElementItem(Properties properties) {
         super(properties);
     }
@@ -23,7 +19,7 @@ public class HeatingElementItem extends Item {
     public InteractionResult useOn(UseOnContext context) {
         Level level = context.getLevel();
         BlockPos pos = context.getClickedPos();
-        if (!BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()).equals(CRUCIBLE)) {
+        if (!level.getBlockState(pos).is(ARRegistry.VAT_BASE)) {
             return InteractionResult.PASS;
         }
         if (!level.isClientSide()) {

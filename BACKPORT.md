@@ -1,9 +1,9 @@
 # NeoForge 1.21.1 build
 
-This folder builds Aromara 0.7.0 for Minecraft 1.21.1 (NeoForge 21.1) on Thaumaturge 1.21.1-1.1.0. It is a hand port
+This folder builds Aromara for Minecraft 1.21.1 (NeoForge 21.1) on Thaumaturge 1.21.1-1.1.0. It is a hand port
 of the 26.1.2 source in the repo root. Gameplay, data formats and numbers are the same.
 
-Build: `gradlew build --no-daemon` here (through jobrunner). The Thaumaturge and JEI API jars go in `libs/`.
+Build: `gradlew build --no-daemon` here. The Thaumaturge and JEI API jars go in `libs/`.
 
 ## What differs from 26.1.2
 

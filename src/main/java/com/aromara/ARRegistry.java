@@ -8,8 +8,6 @@ import com.aromara.block.PressingStoneBlock;
 import com.aromara.block.PressingStoneBlockEntity;
 import com.aromara.block.ServoscrivenerBlock;
 import com.aromara.block.ServoscrivenerBlockEntity;
-import com.aromara.entity.BrazierCart;
-import com.aromara.item.BrazierCartItem;
 import com.aromara.item.BriefData;
 import com.aromara.item.HeatingElementItem;
 import com.aromara.item.OilData;
@@ -18,6 +16,7 @@ import com.aromara.item.ResearchBriefItem;
 import com.aromara.item.ScentData;
 import com.aromara.item.ScentPhialItem;
 import com.aromara.recipe.ImbueRecipe;
+import com.leclowndu93150.thaumaturge.api.aspect.AspectInstance;
 import com.leclowndu93150.thaumaturge.api.essentia.EssentiaCapabilities;
 import com.mojang.serialization.Codec;
 import java.util.ArrayList;
@@ -33,7 +32,6 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.MobCategory;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
@@ -46,7 +44,6 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.material.MapColor;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.attachment.AttachmentType;
-import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -70,6 +67,8 @@ public final class ARRegistry {
 
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<ScentData>> SCENT = COMPONENTS.registerComponentType("scent",
             b -> b.persistent(ScentData.CODEC).networkSynchronized(ScentData.STREAM_CODEC));
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<List<AspectInstance>>> PRESSING_REMAINDER =
+            COMPONENTS.registerComponentType("pressing_remainder", b -> b.persistent(AspectInstance.CODEC.listOf()));
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<OilData>> OIL = COMPONENTS.registerComponentType("oil",
             b -> b.persistent(OilData.CODEC).networkSynchronized(OilData.STREAM_CODEC));
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<BriefData>> BRIEF = COMPONENTS.registerComponentType("brief",
@@ -99,6 +98,9 @@ public final class ARRegistry {
     public static final TagKey<Item> VAT_FAT = TagKey.create(Registries.ITEM, Aromara.id("vat_fat"));
     public static final TagKey<Item> VAT_PURIFIER = TagKey.create(Registries.ITEM, Aromara.id("vat_purifier"));
 
+    /** Blocks a Heating Element turns into a Candle Vat. */
+    public static final TagKey<Block> VAT_BASE = TagKey.create(Registries.BLOCK, Aromara.id("vat_base"));
+
     public static final DeferredBlock<PressingStoneBlock> PRESSING_STONE = block("pressing_stone", PressingStoneBlock::new,
             p -> p.mapColor(MapColor.STONE).strength(2.5f).sound(SoundType.STONE).noOcclusion());
     public static final DeferredBlock<ArcaneBrazierBlock> ARCANE_BRAZIER = block("arcane_brazier", ArcaneBrazierBlock::new,
@@ -118,11 +120,6 @@ public final class ARRegistry {
     public static final DeferredItem<HeatingElementItem> HEATING_ELEMENT = item("heating_element", HeatingElementItem::new, p -> p.stacksTo(16));
     public static final DeferredItem<Item> PARCHMENT = item("parchment", Item::new, p -> p);
     public static final DeferredItem<ResearchBriefItem> RESEARCH_BRIEF = item("research_brief", ResearchBriefItem::new, p -> p.stacksTo(1));
-
-    public static final DeferredItem<BrazierCartItem> BRAZIER_CART = item("brazier_cart", BrazierCartItem::new, p -> p.stacksTo(1));
-    public static final DeferredHolder<EntityType<?>, EntityType<BrazierCart>> BRAZIER_CART_TYPE = ENTITY_TYPES.register("brazier_cart",
-            () -> EntityType.Builder.<BrazierCart>of(BrazierCart::new, MobCategory.MISC).sized(0.98f, 0.7f)
-                    .passengerAttachments(0.1875f).clientTrackingRange(8).build("brazier_cart"));
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<PressingStoneBlockEntity>> PRESSING_STONE_BE = BLOCK_ENTITIES.register("pressing_stone",
             () -> BlockEntityType.Builder.of(PressingStoneBlockEntity::new, PRESSING_STONE.get()).build(null));
@@ -152,7 +149,7 @@ public final class ARRegistry {
         return block;
     }
 
-    private static <I extends Item> DeferredItem<I> item(String name, Function<Item.Properties, I> factory, UnaryOperator<Item.Properties> props) {
+    static <I extends Item> DeferredItem<I> item(String name, Function<Item.Properties, I> factory, UnaryOperator<Item.Properties> props) {
         DeferredItem<I> item = ITEMS.registerItem(name, factory, props.apply(new Item.Properties()));
         TAB_ITEMS.add(item);
         return item;
@@ -172,8 +169,5 @@ public final class ARRegistry {
 
     private static void registerCapabilities(RegisterCapabilitiesEvent event) {
         event.registerBlockEntity(EssentiaCapabilities.TRANSPORT, CANDLE_VAT_BE.get(), (be, side) -> side == null || side == net.minecraft.core.Direction.DOWN ? be.sink() : null);
-        // The Brazier Cart's coal slot: hoppers and cart loaders fill it (the cart refuses to give coal back).
-        event.registerEntity(Capabilities.ItemHandler.ENTITY, BRAZIER_CART_TYPE.get(), (cart, ctx) -> cart.fuelInput());
-        event.registerEntity(Capabilities.ItemHandler.ENTITY_AUTOMATION, BRAZIER_CART_TYPE.get(), (cart, side) -> cart.fuelInput());
     }
 }

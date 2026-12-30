@@ -1,15 +1,6 @@
 {
   "type": "thaumaturge:arcane_workbench_shaped",
-  "crystals": [
-    {
-      "aspect": "thaumaturge:aer",
-      "amount": 5
-    },
-    {
-      "aspect": "thaumaturge:ordo",
-      "amount": 5
-    }
-  ],
+  "crystals": [],
   "key": {
     "S": {
       "item": "thaumaturge:stone_arcane"

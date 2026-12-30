@@ -50,8 +50,13 @@ public final class PortalRituals {
 
         boolean completeOn(Entity entity, ResourceLocation id) {
             List<Item> paid = entity.getData(ARRegistry.RITUAL_PROGRESS.get()).get(id);
-            return entity.getType() == portal && paid != null && paid.containsAll(offerings);
+            return entity.getType() == portal && paid != null && includesOfferings(paid, offerings);
         }
+    }
+
+    private static boolean includesOfferings(List<Item> available, List<Item> required) {
+        return required.stream().distinct().allMatch(item ->
+                Collections.frequency(available, item) >= Collections.frequency(required, item));
     }
 
     private static volatile Map<ResourceLocation, Ritual> rituals = Map.of();
@@ -97,7 +102,7 @@ public final class PortalRituals {
         if (!(entity.level() instanceof ServerLevel level) || rituals.isEmpty()) {
             return;
         }
-        if (entity.hasData(ARRegistry.SCHOLAR_TOSS.get()) || entity.hasData(ARRegistry.PORTAL_OFFERINGS.get())) {
+        if (entity.tickCount % 10 == 0 && (entity.hasData(ARRegistry.SCHOLAR_TOSS.get()) || entity.hasData(ARRegistry.PORTAL_OFFERINGS.get()))) {
             migrateLegacy(entity);
         }
         if (entity instanceof ItemEntity item) {
@@ -133,7 +138,7 @@ public final class PortalRituals {
             List<Item> paid = entity.removeData(ARRegistry.PORTAL_OFFERINGS.get());
             if (paid != null && !paid.isEmpty()) {
                 var matches = rituals.entrySet().stream().filter(e -> e.getValue().portal() == entity.getType()
-                        && e.getValue().offerings().containsAll(paid)).map(Map.Entry::getKey).toList();
+                        && includesOfferings(e.getValue().offerings(), paid)).map(Map.Entry::getKey).toList();
                 if (matches.size() == 1) {
                     entity.setData(ARRegistry.RITUAL_PROGRESS.get(), Map.of(matches.getFirst(), List.copyOf(paid)));
                 } else {
@@ -147,10 +152,10 @@ public final class PortalRituals {
         }
     }
 
-    /** A scholar's offering that touches a ritual portal is swallowed, one item per offering kind. */
+    /** A scholar's offering that touches a ritual portal is swallowed, one item at a time. */
     private static void feed(ServerLevel level, ItemEntity item) {
         Item offered = item.getItem().getItem();
-        for (LivingEntity portal : level.getEntitiesOfClass(LivingEntity.class, item.getBoundingBox().inflate(0.25))) {
+        for (LivingEntity portal : level.getEntitiesOfClass(LivingEntity.class, item.getBoundingBox().inflate(0.25), LivingEntity::isAlive)) {
             if (portal.hasData(ARRegistry.PORTAL_OFFERINGS.get())) {
                 migrateLegacy(portal);
             }
@@ -161,7 +166,7 @@ public final class PortalRituals {
                 }
                 var progress = portal.getData(ARRegistry.RITUAL_PROGRESS.get());
                 List<Item> have = progress.getOrDefault(id, List.of());
-                if (have.contains(offered)) {
+                if (Collections.frequency(have, offered) >= Collections.frequency(r.offerings(), offered)) {
                     continue;
                 }
                 List<Item> now = new ArrayList<>(have);
@@ -169,9 +174,11 @@ public final class PortalRituals {
                 var updated = new HashMap<>(progress);
                 updated.put(id, List.copyOf(now));
                 portal.setData(ARRegistry.RITUAL_PROGRESS.get(), Map.copyOf(updated));
-                item.getItem().shrink(1);
-                if (item.getItem().isEmpty()) {
+                ItemStack stack = item.getItem();
+                if (stack.getCount() == 1) {
                     item.discard();
+                } else {
+                    item.setItem(stack.copyWithCount(stack.getCount() - 1));
                 }
                 level.sendParticles(ParticleTypes.PORTAL, item.getX(), item.getY(), item.getZ(), 20, 0.2, 0.2, 0.2, 0.3);
                 level.playSound(null, portal.blockPosition(), TTSounds.ZAP, SoundSource.HOSTILE, 1.0f, 0.8f);

@@ -1,5 +1,6 @@
 package com.aromara.entity;
 
+import com.aromara.ARCart;
 import com.aromara.ARRegistry;
 import com.aromara.block.ArcaneBrazierBlock;
 import com.aromara.data.AromaraTuning;
@@ -14,6 +15,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Container;
+import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
@@ -23,6 +25,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.vehicle.AbstractMinecart;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemUtils;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -32,12 +35,17 @@ import com.aromara.util.ValueOutput;
 
 /**
  * An Arcane Brazier riding a minecart. It works the same as the block: coal and a dried bundle by hand, a wand click
- * spends Ignis to light it, a potion poured on top burns beside the scent, and the scent or brew cloud travels with the
+ * spends Ignis to light it, a water bucket puts it out, a potion poured on top burns beside the scent, and the scent or brew cloud travels with the
  * cart. Its one coal slot is open to hoppers and cart loaders, which can fill it but not empty it. Breaking it drops
  * the minecart, the brazier and whatever was inside.
  */
 public class BrazierCart extends AbstractMinecart implements Container {
     private final BrazierCore core = new BrazierCore(this::changed);
+
+    /** What burns inside; for the server self-checks. */
+    public BrazierCore core() {
+        return core;
+    }
 
     private final IItemHandler fuelInput = new InvWrapper(this) {
         @Override
@@ -80,20 +88,26 @@ public class BrazierCart extends AbstractMinecart implements Container {
 
     @Override
     public ItemStack getPickResult() {
-        return new ItemStack(ARRegistry.BRAZIER_CART.get());
+        return new ItemStack(ARCart.BRAZIER_CART.get());
     }
 
     @Override
     protected void destroy(DamageSource source) {
         if (level().getGameRules().getBoolean(GameRules.RULE_DOENTITYDROPS)) {
             spawnAtLocation(ARRegistry.ARCANE_BRAZIER.get());
-            for (ItemStack stack : core.drain()) {
-                if (!stack.isEmpty()) {
-                    spawnAtLocation(stack);
-                }
-            }
         }
         destroy(getDropItem());
+    }
+
+    /** Whatever was inside drops however the cart goes, as from a chest minecart. */
+    @Override
+    public void remove(RemovalReason reason) {
+        if (!level().isClientSide() && reason.shouldDestroy()) {
+            for (ItemStack stack : core.drain()) {
+                Containers.dropItemStack(level(), getX(), getY(), getZ(), stack);
+            }
+        }
+        super.remove(reason);
     }
 
     @Override
@@ -101,7 +115,7 @@ public class BrazierCart extends AbstractMinecart implements Container {
         super.tick();
         if (level() instanceof ServerLevel server) {
             core.tick(server, blockPosition());
-        } else if (getDisplayBlockState().getValue(ArcaneBrazierBlock.STATUS) == ArcaneBrazierBlock.BURNING
+        } else if (getDisplayBlockState().getOptionalValue(ArcaneBrazierBlock.STATUS).orElse(0) == ArcaneBrazierBlock.BURNING
                 && random.nextInt(2) == 0) {
             double x = getX() + (random.nextDouble() - 0.5) * 0.5;
             double z = getZ() + (random.nextDouble() - 0.5) * 0.5;
@@ -118,6 +132,7 @@ public class BrazierCart extends AbstractMinecart implements Container {
         ItemStack held = player.getItemInHand(hand);
         if (level().isClientSide()) {
             return held.isEmpty() || Casters.isCaster(held) || held.is(ARRegistry.BRAZIER_FUEL)
+                    || held.is(Items.WATER_BUCKET) && getDisplayBlockState().getOptionalValue(ArcaneBrazierBlock.STATUS).orElse(0) == ArcaneBrazierBlock.BURNING
                     || held.has(ARRegistry.SCENT.get()) || held.is(BrazierBrews.POURABLE)
                     ? InteractionResult.SUCCESS : InteractionResult.PASS;
         }
@@ -131,6 +146,12 @@ public class BrazierCart extends AbstractMinecart implements Container {
             }
             core.ignite();
             playSound(SoundEvents.FIRECHARGE_USE, 0.8f, 1.0f);
+            return InteractionResult.SUCCESS;
+        }
+        if (held.is(Items.WATER_BUCKET) && core.isLit()) {
+            core.extinguish();
+            player.setItemInHand(hand, ItemUtils.createFilledResult(held, player, new ItemStack(Items.BUCKET)));
+            playSound(SoundEvents.FIRE_EXTINGUISH, 0.8f, 1.0f);
             return InteractionResult.SUCCESS;
         }
         if (held.isEmpty()) {

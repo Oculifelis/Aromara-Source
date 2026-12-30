@@ -12,7 +12,10 @@
       "item": "thaumaturge:salis_mundus"
     },
     {
-      "item": "thaumaturge:phial"
+      "type": "neoforge:components",
+      "items": "thaumaturge:phial",
+      "components": {},
+      "strict": true
     }
   ],
   "research": {

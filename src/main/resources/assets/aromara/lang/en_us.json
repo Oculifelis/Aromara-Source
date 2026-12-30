@@ -35,6 +35,7 @@
   "jei.aromara.pressing.note": "Wand it to press; one quartz nugget per crystal",
   "message.aromara.brazier.no_ignis": "Not enough ignis in your wand to light the brazier",
   "message.aromara.scrivener.no_replacement": "You have no missing brief for unfinished research.",
+  "message.aromara.scrivener.outstanding": "Essentia still owed:",
   "message.aromara.scrivener.unknown": "The Servoscrivener cannot make sense of this brief",
   "research.aromara.aromatic_oils.stage_0": "The vapours are fleeting and the brazier cannot follow me into battle. I need to trap a scent in something I can carry, even wear. Fat holds a smell for a long time. The walking dead are an endless source of it, and the blaze knows how to melt anything.",
   "research.aromara.aromatic_oils.stage_1": "Rendered flesh boiled with a dried bundle should take on its scent and keep it. Another brief for the Servoscrivener; its answer opens Imbuing Scents.",
